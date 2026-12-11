@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#111;color:#eee}
+body{min-height:100vh;overflow:hidden;font-family:Arial,Helvetica,sans-serif;
+display:flex;align-items:center;justify-content:center;padding:22px}
+main{width:min(760px,100%);position:relative;z-index:2;text-align:center;transform:translateY(-5vh)}
+p{margin:0 0 30px;font-size:clamp(17px,3.5vw,23px);line-height:1.45}
+input{display:block;width:min(520px,100%);margin:auto;padding:13px 4px 15px;
+border:0;border-bottom:1px solid #777;border-radius:0;outline:none;background:transparent;
+color:#fff;font:22px/1.4 monospace;text-align:center;caret-color:#fff}
+input:focus{border-bottom-color:#eee}
+input::placeholder{color:#666}
+#message{min-height:24px;margin-top:18px;font-size:14px;color:#aaa}
+#hand-scene{
+ position:fixed;width:min(66vw,520px);height:min(64vw,505px);
+ right:-7%;bottom:-9%;pointer-events:none;z-index:1;
+ transition:transform .62s cubic-bezier(.2,.8,.2,1);
+}
+#hand{
+ position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+ opacity:.98;transform:rotate(-8deg);transform-origin:70% 75%;
+}
+#stolen-letter{
+ position:fixed;left:0;top:0;z-index:5;pointer-events:none;
+ color:#f5f0df;font:700 25px/1 monospace;
+ text-shadow:0 1px 4px #000;opacity:0;
+}
+body.steal #hand-scene{transform:translate(-7vw,-42vh)}
+@media(max-width:600px){
+body{align-items:flex-start}
+main{margin-top:22vh;transform:none}
+p{max-width:340px;margin:0 auto 30px}
+input{font-size:18px}
+#hand-scene{width:83vw;height:80vw;right:-16%;bottom:-3%}
+ body.steal #hand-scene{transform:translate(-7vw,-37vh)}
+}
+</style>
+</head>
+<body>
+<main>
+<p>Type the password before the hand steals a letter.</p>
+<input id="password" type="text" autocomplete="off" autocapitalize="off"
+spellcheck="false" placeholder="Type here..." aria-label="Password">
+<div id="message"></div>
+</main>
+<div id="hand-scene"><span id="stolen-letter"></span><img id="hand" alt="" src="assets/hand.png">
+<script>
+(()=>{
+ const answer="2346379393123password";
+ const field=document.getElementById("password");
+ const message=document.getElementById("message");
+ const scene=document.getElementById("hand-scene");
+ const letter=document.getElementById("stolen-letter");
+ let timer=null, locked=false, busy=false;
+
+ function startTimer(){
+  clearTimeout(timer);
+  if(locked || busy) return;
+  timer=setTimeout(stealLetter,1000);
+ }
+
+ function stealLetter(){
+  if(locked || busy) return;
+  const value=field.value;
+  if(!value.length){startTimer();return;}
+  busy=true;
+  const index=Math.floor(Math.random()*value.length);
+  const taken=value[index];
+
+  const inputRect=field.getBoundingClientRect();
+  const sceneRect=scene.getBoundingClientRect();
+
+  // The pinch point is the open space between the thumb and index finger
+  // in the supplied hand image.
+  const targetX=sceneRect.left + sceneRect.width*0.285;
+  const targetY=sceneRect.top + sceneRect.height*0.385;
+  const startX=inputRect.left + inputRect.width*0.5;
+  const startY=inputRect.top + inputRect.height*0.52;
+
+  letter.textContent=taken;
+  letter.style.transition="none";
+  letter.style.opacity="1";
+  letter.style.transform="translate(-50%,-50%) scale(1)";
+  letter.style.left=startX+"px";
+  letter.style.top=startY+"px";
+
+  // Reach up toward the typed character instead of shaking in place.
+  document.body.classList.add("steal");
+
+  // Recalculate target after the hand has moved into position.
+  setTimeout(()=>{
+   const movedRect=scene.getBoundingClientRect();
+   const pinchX=movedRect.left + movedRect.width*0.285;
+   const pinchY=movedRect.top + movedRect.height*0.385;
+
+   letter.animate([
+    {left:startX+"px",top:startY+"px",transform:"translate(-50%,-50%) scale(1)",opacity:1},
+    {left:pinchX+"px",top:pinchY+"px",transform:"translate(-50%,-50%) scale(.9)",opacity:1}
+   ],{duration:420,easing:"cubic-bezier(.2,.75,.25,1)",fill:"forwards"}).onfinish=()=>{
+    // Briefly hold the character in the gap between the fingers, then drop it.
+    setTimeout(()=>{
+     const drop=letter.animate([
+      {left:pinchX+"px",top:pinchY+"px",transform:"translate(-50%,-50%) scale(.9) rotate(0deg)",opacity:1},
+      {left:(pinchX+18)+"px",top:(pinchY+150)+"px",transform:"translate(-50%,-50%) scale(.7) rotate(22deg)",opacity:0}
+     ],{duration:520,easing:"cubic-bezier(.4,0,.8,.5)",fill:"forwards"});
+     drop.onfinish=()=>{
+      if(locked)return;
+      const current=field.value;
+      const removeAt=current.indexOf(taken);
+      if(removeAt!==-1) field.value=current.slice(0,removeAt)+current.slice(removeAt+1);
+      letter.style.opacity="0";
+      document.body.classList.remove("steal");
+      busy=false;
+      startTimer();
+     };
+    },220);
+   };
+  },640);
+ }
+
+ field.addEventListener("input",()=>{
+  if(field.value===answer){
+   locked=true;clearTimeout(timer);message.textContent="You got it.";
+   field.disabled=true;letter.style.opacity="0";
+   document.body.classList.remove("steal");
+  }else{
+   message.textContent="";
+   startTimer();
+  }
+ });
+ field.addEventListener("keydown",()=>{
+  if(!locked && !busy) startTimer();
+ });
+ startTimer();
+})();
+</script>
+</div>
+</body>
+</html>
